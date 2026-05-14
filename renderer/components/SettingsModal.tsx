@@ -162,6 +162,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
   });
   const [personalizePrompts, setPersonalizePrompts] = useState(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(true);
+  const [showStatusIndicator, setShowStatusIndicator] = useState(true);
   const [workspace, setWorkspace] = useState('');
   const [version, setVersion] = useState('1.0.0');
   const [saving, setSaving] = useState(false);
@@ -197,6 +198,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
     setUserProfile(baseUserProfile);
     setPersonalizePrompts(initial?.personalizePrompts ?? false);
     setAutoCheckUpdates(initial?.autoCheckUpdates ?? true);
+    setShowStatusIndicator(initial?.showStatusIndicator ?? true);
     setWorkspace(initial?.workspaceFolder ?? '');
     setError(null);
     // Snapshot the just-loaded state. We compute the JSON from the `initial`
@@ -217,6 +219,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
         userProfile: baseUserProfile,
         personalizePrompts: initial?.personalizePrompts ?? false,
         autoCheckUpdates: initial?.autoCheckUpdates ?? true,
+        showStatusIndicator: initial?.showStatusIndicator ?? true,
         workspace: initial?.workspaceFolder ?? '',
       }),
     );
@@ -243,6 +246,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
         userProfile,
         personalizePrompts,
         autoCheckUpdates,
+        showStatusIndicator,
         workspace,
       }),
     [
@@ -258,6 +262,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
       userProfile,
       personalizePrompts,
       autoCheckUpdates,
+      showStatusIndicator,
       workspace,
     ],
   );
@@ -296,6 +301,7 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
         userProfile,
         personalizePrompts,
         autoCheckUpdates,
+        showStatusIndicator,
         workspaceFolder: workspace || undefined,
       });
       onSaved(next);
@@ -555,6 +561,12 @@ export function SettingsModal({ initial, onClose, onSaved }: Props) {
                 hint="When on, triggering AIPointer opens the box already listening — speak, the transcript auto-submits, the answer is read back, and the mic auto-reopens for a follow-up. Hands-free. ESC stops the loop at any time. Microphone permission is required."
                 checked={audioMode}
                 onChange={setAudioMode}
+              />
+              <ToggleRow
+                label="Show status indicator"
+                hint="When on, a small colored dot appears at the bottom of the screen showing AIPointer's status (green = ready, amber = no API key, pink = active). Off to hide it completely."
+                checked={showStatusIndicator}
+                onChange={setShowStatusIndicator}
               />
             </div>
           </Section>

@@ -673,7 +673,7 @@ This command is not listed in \`/help\` or in autocomplete. It exists as a recor
         )}
       </AnimatePresence>
 
-      {!active && isPrimary && (
+      {!active && isPrimary && settings?.showStatusIndicator && (
         <BottomPill
           ref={bottomPillRef}
           hasKey={hasAnyProviderKey}

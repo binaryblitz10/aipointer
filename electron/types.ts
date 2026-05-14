@@ -96,6 +96,8 @@ export type Settings = {
   // back via TTS so the user can run a hands-free conversation loop. Off
   // by default — voice is still available manually via the mic icon.
   audioMode: boolean;
+  // Show the status indicator dot at the bottom of the screen when idle.
+  showStatusIndicator: boolean;
 };
 
 // Snapshot the updater sends to the renderer over the `updates:state`

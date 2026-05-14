@@ -70,6 +70,8 @@ type Schema = {
   autoCheckUpdates: boolean;
   // Voice-first conversation mode. Off by default.
   audioMode: boolean;
+  // Show the status indicator dot at the bottom of the screen when idle.
+  showStatusIndicator: boolean;
 };
 
 const STORAGE_VERSION = 1;
@@ -124,6 +126,7 @@ const STORE_DEFAULTS: Schema = {
   dismissOnDoubleClick: true,
   autoCheckUpdates: true,
   audioMode: false,
+  showStatusIndicator: true,
 };
 
 // Heuristic: does the file on disk look like a legacy electron-store
@@ -298,6 +301,7 @@ function applyMigratedValues(target: Store<Schema>, src: Record<string, unknown>
   setIf('dismissOnDoubleClick', (v) => typeof v === 'boolean');
   setIf('autoCheckUpdates', (v) => typeof v === 'boolean');
   setIf('audioMode', (v) => typeof v === 'boolean');
+  setIf('showStatusIndicator', (v) => typeof v === 'boolean');
 }
 
 // Opportunistic GC: delete quarantined config files older than 7 days so the
@@ -410,6 +414,7 @@ export function getSettings(): Settings {
     dismissOnDoubleClick: store.get('dismissOnDoubleClick') ?? true,
     autoCheckUpdates: store.get('autoCheckUpdates') ?? true,
     audioMode: store.get('audioMode') ?? false,
+    showStatusIndicator: store.get('showStatusIndicator') ?? true,
   };
 }
 
@@ -484,6 +489,9 @@ export function setSettings(patch: Partial<Settings>): Settings {
   }
   if (typeof patch.audioMode === 'boolean') {
     store.set('audioMode', patch.audioMode);
+  }
+  if (typeof patch.showStatusIndicator === 'boolean') {
+    store.set('showStatusIndicator', patch.showStatusIndicator);
   }
   return getSettings();
 }
