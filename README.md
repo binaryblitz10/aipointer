@@ -4,7 +4,17 @@
 
 # AIPointer ⦿
 
-<img width="1342" height="1080" alt="133540" src="https://github.com/user-attachments/assets/f176842a-baf8-4c01-b941-b75f454d3ab4" />
+
+
+<img width="800" height="450" alt="133593" src="https://github.com/user-attachments/assets/3d174dda-b961-4ce8-8474-e05e07e27009" />
+
+
+
+
+
+
+
+
 
 
 
@@ -19,7 +29,6 @@ macOS · Windows · Linux
 </a>
 
 <br>
-<sub><a href="https://youtu.be/NRIlG32hvLg">▶ Watch the demo on YouTube</a></sub>
 
 <br>
 
@@ -67,6 +76,9 @@ On first launch you'll be prompted to grant **Accessibility** (for the global ke
 - [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
 
 ## How to use
+
+<img width="1342" height="1080" alt="133541" src="https://github.com/user-attachments/assets/10acaa2b-99b4-4fa0-a45b-82e9465b2261" />
+
 
 1. Hold **Right-Cmd** (macOS) or **Right-Ctrl** (Windows / Linux) for 200 ms over the content you want help with. Or click the small status pill at the bottom of your screen.
 2. The box opens beside your cursor. Type a question, press Enter.
