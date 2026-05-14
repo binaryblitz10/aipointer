@@ -21,17 +21,14 @@
 **The AI cursor companion. Hold a key, ask a question, get an answer about whatever your cursor is pointing at.**
 
 macOS · Windows · Linux
-
+<br>🖱️ 
 <br>
+<div align="center">
 
-<a href="https://youtu.be/NRIlG32hvLg">
-  <img src="https://img.youtube.com/vi/NRIlG32hvLg/maxresdefault.jpg" alt="AIPointer demo" width="720">
-</a>
+<sub>If AIPointer ⦿ is useful to you,<br>
+<a href="https://github.com/talentsache/aipointer">a star 🌟 on GitHub</a> helps the project stay alive.</sub>
 
-<br>
-
-<br>
-
+</div>
 </div>
 
 ---
@@ -41,6 +38,16 @@ macOS · Windows · Linux
 AIPointer is an open-source desktop overlay. You hold a key (default: Right-Cmd on macOS, Right-Ctrl on Windows/Linux), a glassmorphism box pops up next to your cursor, you ask a question, and a vision-capable LLM answers about whatever's around the cursor. A screenshot of the cursor region, your prompt, and (optionally) your clipboard get sent to the provider you configured. You keep your own API key, you pay for your own tokens, nothing is logged anywhere.
 
 MIT-licensed, no framework lock-in, no cloud account. For longer autonomous tasks, AIPointer points you at [Skales](https://skales.app), the same author's larger AI agent.
+
+---
+## Demo
+
+<br>
+<a href="https://youtu.be/NRIlG32hvLg">
+  <img src="https://img.youtube.com/vi/NRIlG32hvLg/maxresdefault.jpg" alt="AIPointer demo" width="720">
+</a>
+
+<br>
 
 ## Why use it
 
@@ -152,8 +159,6 @@ Electron 30 · React 18 · TypeScript 5 · Tailwind 3 · Framer Motion · Vite 5
 ## Credits
 
 Built by **[Mario Simic](https://github.com/talentsache)** in Vienna, May 2026. Same author behind **[Skales](https://skales.app)**, an open-source local AI agent.
-
-If AIPointer is useful to you, star the repo and try Skales for the bigger jobs.
 
 ## License
 
