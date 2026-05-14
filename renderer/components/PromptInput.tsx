@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useDragControls } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   COMMANDS,
   HELP_TEXT,
@@ -24,8 +24,6 @@ const BOX_WIDTH = 460;
 const DROPDOWN_MAX_VISIBLE = 4;
 
 type Props = {
-  x: number;
-  y: number;
   loading: boolean;
   streaming: boolean;
   response: string;
@@ -50,8 +48,6 @@ type Props = {
 
 export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInput(
   {
-    x,
-    y,
     loading,
     streaming,
     response,
@@ -80,7 +76,6 @@ export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInpu
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const voice = useVoiceInput();
   const tts = useTTS();
-  const dragControls = useDragControls();
 
   // Conversation loop state. Tracks where we are in the audio-mode cycle so
   // we don't double-arm the mic or speak twice. A single ref also lets us
@@ -121,21 +116,6 @@ export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInpu
       timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener('focus', onWindowFocus);
     };
-  }, []);
-
-  // A successful drag-rectangle screenshot has just been written into the
-  // pending-screenshot slot. The user's mouse was busy drawing the rect, so
-  // the input lost focus. Pull it back so the next keystroke immediately
-  // lands in the prompt and they don't have to mouse over to it.
-  useEffect(() => {
-    return window.aipointer.onSelectionDone((result) => {
-      if (result.ok) {
-        // A small delay lets the toast / feedback render first, then we steal
-        // focus back. Without the delay the focus call sometimes lands before
-        // the pointer-capture release in App.tsx, and macOS ignores it.
-        window.setTimeout(() => inputRef.current?.focus(), 40);
-      }
-    });
   }, []);
 
   const completions = useMemo(() => matchCommands(value), [value]);
@@ -332,8 +312,8 @@ export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInpu
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96, x, y }}
-      animate={{ opacity: 1, scale: 1, x, y }}
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96 }}
       transition={{
         type: 'spring',
@@ -343,54 +323,20 @@ export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInpu
         opacity: { duration: 0.15 },
         scale: { duration: 0.15 },
       }}
-      style={{ width: BOX_WIDTH, position: 'absolute', left: 0, top: 0 }}
-      className="pointer-events-auto"
+      style={{ width: BOX_WIDTH }}
     >
       <motion.div
-        // forwardedRef goes on the INNER (draggable) motion.div, not the
-        // outer (anchor) one. After the user drags, only the inner element
-        // gets a CSS transform — the outer stays at the entry-anchor
-        // position. Hit-testing in App.tsx uses getBoundingClientRect() to
-        // decide whether the cursor is over the box; if the ref pointed to
-        // the outer, the bounds would still report the original anchor
-        // position after every drag, hover would test false, the overlay
-        // would flip to click-through, and the user couldn't click the
-        // input or initiate a second drag. Putting the ref on the inner
-        // (transformed) element makes the bounds follow the visible box.
         ref={forwardedRef}
-        // `layout="position"` instead of `layout`. The plain `layout` prop
-        // told Framer to spring-animate every size change too — every time
-        // the clipboard chip mounted/unmounted, the response area grew, or a
-        // tool activity appeared, the entire box squashed and expanded with a
-        // bouncy spring. Combined with the 400ms clipboard poll surfacing the
-        // chip on a slight delay, that produced a constant vertical "pumping"
-        // the user perceived as flicker. `position` keeps the smooth slide
-        // when the box is repositioned, but lets size changes apply instantly
-        // without animation.
-        layout="position"
-        drag
-        dragListener={false}
-        dragControls={dragControls}
-        dragMomentum={false}
-        dragElastic={0}
-        // Free drag anywhere within the overlay window. Very large bounds so
-        // the user can pull the box across the whole screen without snapping.
-        // Multi-monitor: each display has its own overlay window, dragging
-        // beyond a screen edge is clamped by the OS window bounds.
-        dragConstraints={{ left: -window.innerWidth, right: window.innerWidth, top: -window.innerHeight, bottom: window.innerHeight }}
-        transition={{ layout: { type: 'spring', damping: 32, stiffness: 340, mass: 0.75 } }}
         className={[
           'overflow-hidden rounded-2xl border shadow-glass',
           'border-white/14 bg-neutral-900',
           'dark:border-neutral-900/15 dark:bg-white',
         ].join(' ')}
       >
-        {/* Drag handle — grip indicator at the top edge. Click+drag here (or
-            any other empty area of the box) repositions the panel so the user
-            can pull it out of a screen corner. */}
+        {/* Drag handle — grip indicator at the top edge. Uses native OS
+            window drag so the whole window moves, not just the element. */}
         <div
-          onPointerDown={(e) => dragControls.start(e)}
-          className="group flex cursor-grab justify-center pt-1.5 active:cursor-grabbing"
+          className="group flex cursor-grab justify-center pt-1.5 active:cursor-grabbing drag-region"
           title="Drag to move"
         >
           <span className="block h-[3px] w-9 rounded-full bg-white/15 transition-colors group-hover:bg-white/30 dark:bg-neutral-900/15 dark:group-hover:bg-neutral-900/30" />
@@ -473,15 +419,6 @@ export const PromptInput = forwardRef<HTMLDivElement, Props>(function PromptInpu
         <motion.div
           layout="position"
           className="flex items-center gap-3 px-4 py-3"
-          onPointerDown={(e) => {
-            // Allow drag-init unless the user pressed on an actual interactive
-            // child (input / button / kbd). This keeps the box "drag from
-            // anywhere empty" while preserving normal focus behaviour.
-            const target = e.target as HTMLElement;
-            if (!target.closest('input, button, a, kbd, [data-no-drag]')) {
-              dragControls.start(e);
-            }
-          }}
         >
           <span
             className={[

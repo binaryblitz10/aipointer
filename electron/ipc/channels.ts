@@ -12,7 +12,6 @@ export const CHANNELS = {
   SettingsOpen: 'settings:open',
   PermissionsGet: 'permissions:get',
   PermissionsOpen: 'permissions:open',
-  OverlaySetInteractive: 'overlay:set-interactive',
   ExternalOpen: 'external:open',
   ClipboardContext: 'clipboard:context',
   ClipboardDismiss: 'clipboard:dismiss',
@@ -36,12 +35,8 @@ export const CHANNELS = {
   UpdatesCheck: 'updates:check',
   UpdatesInstall: 'updates:install',
   UpdatesState: 'updates:state',
-  BoxBounds: 'box:bounds',
-  OverlaySettingsMode: 'overlay:settings-mode',
-  SelectionCapture: 'selection:capture',
-  SelectionDone: 'selection:done',
-  SelectionArm: 'selection:arm',
   TestProviderKey: 'provider:test-key',
+  WindowResize: 'window:resize',
 } as const;
 
 export type Channel = (typeof CHANNELS)[keyof typeof CHANNELS];

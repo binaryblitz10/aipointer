@@ -67,24 +67,13 @@ const api: AIPointerAPI = {
     { audioBase64: string; mimeType: string } | { error: string }
   >,
 
-  setInteractive: (interactive: boolean) => {
-    ipcRenderer.send('overlay:set-interactive', interactive);
-  },
-
   checkForUpdates: () => ipcRenderer.invoke('updates:check') as Promise<UpdateStateMessage>,
   installPendingUpdate: () => ipcRenderer.invoke('updates:install') as Promise<void>,
   onUpdateState: (cb) => on<UpdateStateMessage>('updates:state', cb),
 
-  sendBoxBounds: (bounds) => ipcRenderer.send('box:bounds', bounds),
-  setOverlaySettingsMode: (open: boolean) => ipcRenderer.send('overlay:settings-mode', open),
-
-  captureSelection: (rect, displayId) =>
-    ipcRenderer.invoke('selection:capture', { rect, displayId }) as Promise<
-      { ok: true } | { ok: false; error: string }
-    >,
-  onSelectionDone: (cb) =>
-    on<{ ok: true } | { ok: false; error: string }>('selection:done', cb),
-  onSelectionArm: (cb) => on<boolean>('selection:arm', cb),
+  resizeWindow: (width, height) => {
+    ipcRenderer.send('window:resize', width, height);
+  },
 
   testProviderKey: (provider, apiKey) =>
     ipcRenderer.invoke('provider:test-key', { provider, apiKey }) as Promise<

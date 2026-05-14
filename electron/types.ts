@@ -197,43 +197,14 @@ export type AIPointerAPI = {
     | { error: string }
   >;
 
-  setInteractive: (interactive: boolean) => void;
-
   // Auto-updater. Renderer triggers manual checks / installs, listens for
   // state changes. The main process is the source of truth.
   checkForUpdates: () => Promise<UpdateStateMessage>;
   installPendingUpdate: () => Promise<void>;
   onUpdateState: (cb: (state: UpdateStateMessage) => void) => () => void;
 
-  // Tell main the current box bounds (in display-local coords) so the global
-  // mouse hook can detect outside-click dismiss. Pass null when the box is
-  // hidden or temporarily covered (e.g. Settings open).
-  sendBoxBounds: (
-    bounds:
-      | { left: number; top: number; right: number; bottom: number; displayId: number }
-      | null,
-  ) => void;
-  // Signal that the Settings panel is opening/closing so main can lower the
-  // overlay alwaysOnTop level — otherwise the screen-saver-level window blocks
-  // the user from Cmd+Tabbing to their browser to copy an API key.
-  setOverlaySettingsMode: (open: boolean) => void;
-
-  // User-defined rectangle screenshot. The renderer hands main the display-
-  // local rect (work-area frame); main re-captures from that region and
-  // substitutes it for the default cursor-centered crop. ok=false means the
-  // capture itself failed (permission missing, weird rect, etc.).
-  captureSelection: (
-    rect: { x: number; y: number; width: number; height: number },
-    displayId: number,
-  ) => Promise<{ ok: true } | { ok: false; error: string }>;
-  onSelectionDone: (
-    cb: (result: { ok: true } | { ok: false; error: string }) => void,
-  ) => () => void;
-  // Main broadcasts true when the user presses the trigger key while AI mode
-  // is already open (= "arm selection mode"), and false on release. The
-  // renderer uses this to force the overlay interactive so the drag-to-select
-  // pointer handlers can fire.
-  onSelectionArm: (cb: (armed: boolean) => void) => () => void;
+  // Tell main to resize the prompt window to the given dimensions.
+  resizeWindow: (width: number, height: number) => void;
 
   // Validate an API key against the provider's account/list-models endpoint.
   // For OpenRouter the `label` includes the remaining credit balance

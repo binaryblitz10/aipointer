@@ -1,8 +1,13 @@
 import { app, dialog, ipcMain, screen, shell, BrowserWindow } from 'electron';
 import { CHANNELS } from './channels';
-import { getAllOverlays, getOverlayEntries, getOverlayForDisplay, setOverlayInteractive, setAllOverlaysAlwaysOnTop } from '../windows/overlay';
+import {
+  sendToPromptWindow,
+  destroyPromptWindow,
+  resizePromptWindow,
+  createSettingsWindow,
+} from '../windows/prompt-window';
 import { getPermissions, openSystemSettings, resetScreenRecordingCache } from '../permissions';
-import { endAIMode, setActiveBoxBounds, startAIModeManually } from '../input/trigger';
+import { endAIMode, startAIModeManually } from '../input/trigger';
 import { getSettings, setSettings } from '../store/settings';
 import { captureAroundCursor, captureRectFromDisplay } from '../capture/screenshot';
 import { readClipboardText } from '../capture/clipboard';
@@ -40,12 +45,6 @@ let currentStream: StreamHandle | null = null;
 let pendingScreenshot: { b64: string; ts: number } | null = null;
 let pendingScreenshotError: string | null = null;
 let pendingClipboard: string = '';
-// When the user clicks the X on the clipboard chip we remember the exact text
-// they dismissed. The 400ms poller treats that text as "already seen" so it
-// doesn't keep re-pushing the same clipboard into the box. As soon as the
-// clipboard *changes* (user copies something new), the dismissed flag clears
-// and the new value gets surfaced again. Submits while dismissed go in WITHOUT
-// clipboard context so the LLM doesn't get text the user explicitly hid.
 let dismissedClipboard: string | null = null;
 let activeSession: ActiveSession | null = null;
 
@@ -76,8 +75,6 @@ async function endActiveSession(): Promise<void> {
 }
 
 export function triggerAIModeFromMenu(): void {
-  // Bring at least one overlay to front and start AI mode as if uiohook
-  // detected the long-press. This is what the tray icon / bottom pill use.
   startAIModeManually();
 }
 
@@ -127,24 +124,13 @@ export function clearPendingClipboard(): void {
   dismissedClipboard = null;
 }
 
-// Called when the user clicks the X on the clipboard chip. We don't actually
-// touch the OS pasteboard (that would be hostile); we just remember the
-// dismissed text so the poller and the next submit both ignore it. The flag
-// auto-clears as soon as the clipboard contents differ.
 export function dismissCurrentClipboard(): void {
   dismissedClipboard = readClipboardText();
   pendingClipboard = '';
 }
 
-// Polled by main while AI mode is active so the renderer can show the user's
-// freshly copied text (Cmd+C) without them having to re-trigger the box.
-// Returns the new preview payload when the clipboard text actually changed,
-// or null when nothing changed (so we don't flood the IPC channel every tick).
 export function pollClipboardIfChanged(): { preview: string | null; length: number } | null {
   const fresh = readClipboardText();
-  // While a dismissed snapshot is active, swallow polls until the OS clipboard
-  // actually changes. The moment it does, we clear the dismissal and let the
-  // new value flow through normally.
   if (dismissedClipboard !== null) {
     if (fresh === dismissedClipboard) return null;
     dismissedClipboard = null;
@@ -161,9 +147,7 @@ export function pollClipboardIfChanged(): { preview: string | null; length: numb
 }
 
 export function broadcastClipboardContext(payload: { preview: string | null; length: number }): void {
-  for (const win of getAllOverlays()) {
-    if (!win.isDestroyed()) win.webContents.send(CHANNELS.ClipboardContext, payload);
-  }
+  sendToPromptWindow(CHANNELS.ClipboardContext, payload);
 }
 
 function buildPayload(): CursorPosition {
@@ -193,22 +177,16 @@ export function registerIpcHandlers(): void {
     dismissCurrentClipboard();
   });
 
-  ipcMain.on(CHANNELS.OverlaySetInteractive, (e, interactive: boolean) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win) return;
-    for (const [displayId, overlay] of getOverlayEntries()) {
-      if (overlay === win) {
-        setOverlayInteractive(displayId, interactive);
-        return;
-      }
-    }
-  });
-
   ipcMain.handle(CHANNELS.SettingsGet, () => getSettings());
   ipcMain.handle(CHANNELS.SettingsSet, (_e, patch: Partial<Settings>) => setSettings(patch));
   ipcMain.handle(CHANNELS.ExternalOpen, async (_e, url: string) => {
     if (!/^https?:\/\//.test(url)) return;
     await shell.openExternal(url);
+  });
+
+  // Resize the current prompt window (renderer drives height based on content).
+  ipcMain.on(CHANNELS.WindowResize, (_e, width: number, height: number) => {
+    resizePromptWindow(width, height);
   });
 
   const runQuery = async (
@@ -219,9 +197,6 @@ export function registerIpcHandlers(): void {
     cancelCurrentStream();
     const sender = e.sender;
 
-    // First turn of a new session: needs the screenshot from the trigger.
-    // Subsequent turns reuse the same screenshot (the actual screen is now
-    // partially covered by AIPointer itself, so recapturing would be wrong).
     if (!activeSession) {
       let imageB64: string;
       if (pendingScreenshot) {
@@ -264,16 +239,6 @@ export function registerIpcHandlers(): void {
         if (!sender.isDestroyed()) sender.send(CHANNELS.ToolApprovalRequest, req);
       });
 
-    // Build the messages array for this turn:
-    //  - first turn: [system, user(screenshot + clip + prompt)]
-    //  - later turns: existing messages + new user(text only)
-    // Re-read the clipboard on each submit so that copying text (Cmd+C)
-    // while the box is open is picked up — the user can highlight text in
-    // another app and ask AIPointer about it without restarting the session.
-    // BUT: if the user clicked the X on the chip and the clipboard hasn't
-    // changed since, treat it as empty for this turn. Otherwise dismissing
-    // would only hide the chip visually while still leaking the text to the
-    // LLM, which is the opposite of what the user asked for.
     const liveClipboardRaw = readClipboardText();
     const liveClipboard =
       dismissedClipboard !== null && liveClipboardRaw === dismissedClipboard
@@ -283,14 +248,10 @@ export function registerIpcHandlers(): void {
       activeSession.clipboard = liveClipboard;
       const preview = liveClipboard.replace(/\s+/g, ' ').trim();
       const previewCap = preview.length > 80 ? preview.slice(0, 80) + '…' : preview;
-      for (const win of getAllOverlays()) {
-        if (!win.isDestroyed()) {
-          win.webContents.send(CHANNELS.ClipboardContext, {
-            preview: liveClipboard ? previewCap : null,
-            length: liveClipboard.length,
-          });
-        }
-      }
+      sendToPromptWindow(CHANNELS.ClipboardContext, {
+        preview: liveClipboard ? previewCap : null,
+        length: liveClipboard.length,
+      });
     }
 
     let messages: Message[];
@@ -301,8 +262,6 @@ export function registerIpcHandlers(): void {
       activeSession.templateId = options.templateId ?? null;
       activeSession.web = !!options.web;
     } else {
-      // For follow-up turns include the latest clipboard inline so the
-      // model sees the user's freshly copied snippet alongside the new prompt.
       const turnText = activeSession.clipboard
         ? `${prompt}\n\nSelected text from clipboard:\n${activeSession.clipboard}`
         : prompt;
@@ -310,8 +269,6 @@ export function registerIpcHandlers(): void {
     }
     messages = truncateForBudget(messages, getMaxContextTokens());
 
-    // Track this turn's assistant text so we can append a clean assistant
-    // message to the session when streaming completes.
     let turnAssistantText = '';
     activeSession.turnCount += 1;
 
@@ -334,11 +291,8 @@ export function registerIpcHandlers(): void {
         onDone: () => {
           currentStream = null;
           if (activeSession) {
-            // Append this turn's user message and assistant reply to the
-            // running history so the next turn carries context.
             const sess = activeSession;
             if (sess.messages.length === 0) {
-              // First turn: pull system + user that were just sent.
               sess.messages = messages.slice();
             } else {
               sess.messages.push({ role: 'user', content: prompt });
@@ -386,7 +340,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.on(CHANNELS.OpenSettings, () => {
-    broadcastSettingsOpen();
+    createSettingsWindow();
   });
 
   ipcMain.handle(
@@ -416,11 +370,6 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(CHANNELS.AppVersion, () => app.getVersion());
 
-  // Test a provider API key. The handler is intentionally stateless — it does
-  // NOT persist anything; the renderer decides what to do with the result. We
-  // also explicitly don't read the key from getSettings(); the renderer hands
-  // it in so an unsaved typing-in-progress can be validated without forcing
-  // the user to save first.
   ipcMain.handle(
     CHANNELS.TestProviderKey,
     async (_e, payload: { provider: ProviderId; apiKey: string }) => {
@@ -430,9 +379,6 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(CHANNELS.ListSessions, () => listSessions());
   ipcMain.handle(CHANNELS.RevealSession, async (_e, rel: string) => {
-    // Renderer passes a relative path (relative to the workspace folder).
-    // The main process resolves it and enforces workspace containment so a
-    // crafted relative input cannot reveal arbitrary filesystem locations.
     const resolved = resolveSessionRelativePath(rel);
     if (!resolved) return;
     shell.showItemInFolder(resolved);
@@ -449,8 +395,6 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(CHANNELS.UpdatesCheck, async () => {
-    // Manual check from the renderer or tray. Not silent: surface a brief
-    // error if something fails so the user knows what happened.
     const result = await getUpdater().runCheck(false);
     return result;
   });
@@ -461,8 +405,6 @@ export function registerIpcHandlers(): void {
       updater.installDownloaded();
       return;
     }
-    // No file ready yet. Download first (state events stream through
-    // `updates:state` so the UI can render progress). Then install.
     const state = await updater.downloadPending();
     if (state.status === 'downloaded') {
       updater.installDownloaded();
@@ -480,60 +422,6 @@ export function registerIpcHandlers(): void {
     triggerAIModeFromMenu();
   });
 
-  // Renderer pushes the box's current bounds (in display-local coords) so the
-  // main process can detect clicks that land outside the box even when the
-  // overlay is click-through. Sending null clears the bounds (box hidden or
-  // settings panel covering it).
-  ipcMain.on(CHANNELS.BoxBounds, (_e, payload: { left: number; top: number; right: number; bottom: number; displayId: number } | null) => {
-    setActiveBoxBounds(payload);
-  });
-
-  // While the Settings panel is open, lower every overlay's alwaysOnTop level
-  // so the user can Cmd+Tab to their browser (e.g. to copy an OpenRouter API
-  // key) without our screen-saver-level overlays blocking the way.
-  ipcMain.on(CHANNELS.OverlaySettingsMode, (_e, opening: boolean) => {
-    setAllOverlaysAlwaysOnTop(!opening);
-  });
-
-  // User dragged a custom selection rectangle on top of the underlying app.
-  // We re-capture exactly that region and substitute it for the default
-  // cursor-centered 1024x768 crop. Works either:
-  //  - BEFORE the first submit → replaces pendingScreenshot, the next submit
-  //    picks it up automatically
-  //  - DURING an active session → replaces activeSession.imageB64 AND clears
-  //    the message history so the new image becomes the basis of the
-  //    follow-up conversation (otherwise the LLM would still be reasoning
-  //    about the old picture in its earlier turns).
-  ipcMain.handle(
-    CHANNELS.SelectionCapture,
-    async (
-      e,
-      payload: { rect: { x: number; y: number; width: number; height: number }; displayId: number },
-    ) => {
-      try {
-        const b64 = await captureRectFromDisplay(payload.rect, payload.displayId);
-        pendingScreenshot = { b64, ts: Date.now() };
-        pendingScreenshotError = null;
-        if (activeSession) {
-          activeSession.imageB64 = b64;
-          activeSession.messages = [];
-          activeSession.turnCount = 0;
-        }
-        if (!e.sender.isDestroyed()) {
-          e.sender.send(CHANNELS.SelectionDone, { ok: true });
-        }
-        return { ok: true } as const;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Selection capture failed';
-        console.error('[handlers] selection capture failed:', message);
-        if (!e.sender.isDestroyed()) {
-          e.sender.send(CHANNELS.SelectionDone, { ok: false, error: message });
-        }
-        return { ok: false, error: message } as const;
-      }
-    },
-  );
-
   ipcMain.handle(
     CHANNELS.TranscribeAudio,
     async (_e, audioBase64: string, mimeType: string) => {
@@ -548,63 +436,19 @@ export function registerIpcHandlers(): void {
 
 export function broadcastAIModeStart(): void {
   const payload = buildPayload();
-  // Re-assert top-level z-order on every trigger. The overlay is constructed
-  // with `alwaysOnTop: 'screen-saver'`, but macOS can demote it back to a
-  // regular level after a number of innocuous events (Cmd+Tab to another
-  // app, DevTools open/close, Settings panel lowering the overlay, system
-  // sleep/wake). When that happens the trigger still fires but the box
-  // renders BEHIND whatever is currently focused — looks broken to the
-  // user. Bumping the level + moveTop() here guarantees the box is visible
-  // immediately and on every retrigger, not just the first one after launch.
-  //
-  // We also explicitly focus the overlay on the display the cursor is on.
-  // Without that the window can be visually frontmost but NOT macOS's "key
-  // window" — DOM `input.focus()` calls from the renderer then silently fail
-  // and the user lands in the open box with no caret, having to click the
-  // input before they can type. Only the overlay for the active display
-  // gets focused; secondary overlays stay focusable but unfocused.
-  for (const win of getAllOverlays()) {
-    if (win.isDestroyed()) continue;
-    try {
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.moveTop();
-    } catch {
-      /* ignore — best effort */
-    }
-    win.webContents.send(CHANNELS.AIModeStart, payload);
-  }
-  const activeWin = getOverlayForDisplay(payload.displayId);
-  if (activeWin && !activeWin.isDestroyed()) {
-    try {
-      activeWin.focus();
-      activeWin.webContents.focus();
-    } catch {
-      /* best effort */
-    }
-  }
+  sendToPromptWindow(CHANNELS.AIModeStart, payload);
 }
 
 export function broadcastAIModeEnd(): void {
-  for (const win of getAllOverlays()) {
-    if (!win.isDestroyed()) win.webContents.send(CHANNELS.AIModeEnd);
-  }
+  sendToPromptWindow(CHANNELS.AIModeEnd);
+  destroyPromptWindow();
 }
 
 export function broadcastCursorPosition(): void {
   const payload = buildPayload();
-  for (const win of getAllOverlays()) {
-    if (!win.isDestroyed()) win.webContents.send(CHANNELS.CursorPosition, payload);
-  }
+  sendToPromptWindow(CHANNELS.CursorPosition, payload);
 }
 
 export function broadcastSettingsOpen(): void {
-  for (const win of getAllOverlays()) {
-    if (!win.isDestroyed()) win.webContents.send(CHANNELS.SettingsOpen);
-  }
-}
-
-export function broadcastSelectionArm(armed: boolean): void {
-  for (const win of getAllOverlays()) {
-    if (!win.isDestroyed()) win.webContents.send(CHANNELS.SelectionArm, armed);
-  }
+  createSettingsWindow();
 }

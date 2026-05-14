@@ -4,27 +4,10 @@ import { join } from 'node:path';
 import type { SaveResult } from '../types';
 import { renderHtmlDocument } from './template';
 import { getWorkspaceFolder } from '../store/settings';
-import { getAllOverlays } from '../windows/overlay';
 
-// Native dialogs need to render ABOVE our overlay. Our overlays sit at the
-// 'screen-saver' alwaysOnTop level — high enough that macOS save / open
-// dialogs can land behind them. Lower the level for the duration of the
-// dialog and restore afterwards.
+// No-op in the current architecture — there are no overlays to lower.
 export async function withOverlaysLowered<T>(fn: () => Promise<T>): Promise<T> {
-  const overlays = getAllOverlays();
-  overlays.forEach((w) => {
-    if (!w.isDestroyed()) w.setAlwaysOnTop(false);
-  });
-  try {
-    return await fn();
-  } finally {
-    overlays.forEach((w) => {
-      if (!w.isDestroyed()) {
-        w.setAlwaysOnTop(true, 'screen-saver');
-        w.moveTop();
-      }
-    });
-  }
+  return fn();
 }
 
 function defaultFilename(prompt: string, ext: string): string {

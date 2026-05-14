@@ -1,12 +1,8 @@
 import { app, BrowserWindow, dialog, screen } from 'electron';
 import { promises as fsp } from 'node:fs';
 
-// Provenance — see docs/AUTHORSHIP.md.
-// AIPointer is original work by Mario Simic (github.com/talentsache).
-// Canonical source: github.com/talentsache/aipointer · v1.0.0 · 2026-05-13.
-// The constant below is a deliberate non-functional authorship marker.
 export const AIPOINTER_PROVENANCE = 'aipointer/v1.0.0/ms/talentsache/skales/20260513';
-import { createOverlayForAllDisplays, destroyAllOverlays } from './windows/overlay';
+import { destroyPromptWindow, createPromptWindow } from './windows/prompt-window';
 import { startGlobalHook, stopGlobalHook, isGlobalHookStarted } from './input/global-hook';
 import { startTriggerDetection, stopTriggerDetection } from './input/trigger';
 import { startCursorTracking, stopCursorTracking } from './input/cursor';
@@ -14,7 +10,6 @@ import {
   registerIpcHandlers,
   broadcastAIModeStart,
   broadcastAIModeEnd,
-  broadcastSelectionArm,
   cancelCurrentStream,
   capturePendingScreenshot,
   clearPendingScreenshot,
@@ -37,10 +32,6 @@ if (!gotLock) {
   app.quit();
 }
 
-// Catch-all so a stray rejection or thrown error in main does not silently
-// terminate the process and leave the user staring at a frozen overlay. We
-// log and keep running; the affected feature surfaces its own error via the
-// router / IPC error channel.
 process.on('unhandledRejection', (reason) => {
   console.error('[main] unhandledRejection:', reason);
 });
@@ -50,8 +41,6 @@ process.on('uncaughtException', (err) => {
 
 app.setName('AIPointer');
 
-// About panel is set with placeholder values now; the iconPath gets filled
-// in once getAppIconPath() has rendered the placeholder PNG.
 const ABOUT_BASE: Electron.AboutPanelOptionsOptions = {
   applicationName: 'AIPointer',
   applicationVersion: app.getVersion(),
@@ -77,9 +66,6 @@ let clipboardPollTimer: NodeJS.Timeout | null = null;
 
 function startClipboardPoll(): void {
   if (clipboardPollTimer) return;
-  // 400ms strikes a balance: fast enough that a Cmd+C while the box is open
-  // feels instant in the clipboard preview, slow enough that polling
-  // pasteboard doesn't show up in Activity Monitor.
   clipboardPollTimer = setInterval(() => {
     const change = pollClipboardIfChanged();
     if (change) broadcastClipboardContext(change);
@@ -100,16 +86,15 @@ function tryStartHook(): boolean {
   if (!startGlobalHook()) return false;
   startTriggerDetection({
     onStart: () => {
-      // Capture screenshot BEFORE renderer paints prompt input, so the prompt UI
-      // doesn't end up in its own screenshot. Halo + prompt arrive a beat later.
+      // Capture screenshot BEFORE creating the prompt window, so the
+      // screenshot doesn't include the prompt UI.
       const cursor = screen.getCursorScreenPoint();
       const clipSnap = snapshotClipboard();
       void capturePendingScreenshot(cursor).finally(() => {
+        createPromptWindow(cursor);
         broadcastAIModeStart();
         broadcastClipboardContext(clipSnap);
       });
-      // Begin polling the clipboard so a Cmd+C while the box is open updates
-      // the preview chip live, without the user having to re-trigger.
       startClipboardPoll();
     },
     onEnd: () => {
@@ -120,13 +105,8 @@ function tryStartHook(): boolean {
       void finalizeActiveSession();
       broadcastAIModeEnd();
     },
-    onSelectionArm: (armed: boolean) => {
-      broadcastSelectionArm(armed);
-    },
   });
 
-  // Cursor tracking always runs so the renderer can hit-test interactive zones
-  // (bottom pill, banners) and toggle setIgnoreMouseEvents accordingly.
   startCursorTracking();
   console.log('[main] global hook started, trigger detection attached');
   return true;
@@ -134,17 +114,12 @@ function tryStartHook(): boolean {
 
 function setup(): void {
   registerIpcHandlers();
-  createOverlayForAllDisplays();
   void createTray();
 
-  // Auto-updater. 30s after launch, then daily. Honors the user's
-  // autoCheckUpdates toggle (default on). Manual checks via the tray menu
-  // run regardless. Dev builds short-circuit inside setupUpdater().
   setupUpdater(() => getSettings().autoCheckUpdates === true);
 
   if (process.platform === 'darwin') {
     promptAccessibility();
-    // Diagnose Screen Recording on startup. If missing, open System Settings once.
     canCaptureScreen().then((can) => {
       console.log('[main] screen recording effectively granted:', can);
       if (!can) {
@@ -163,23 +138,8 @@ function setup(): void {
       }
     }, 2000);
   }
-
-  screen.on('display-added', () => {
-    destroyAllOverlays();
-    createOverlayForAllDisplays();
-  });
-
-  screen.on('display-removed', () => {
-    destroyAllOverlays();
-    createOverlayForAllDisplays();
-  });
 }
 
-// Last-resort safety net. The settings-store recovery path already absorbs
-// the most likely crash class (legacy-encrypted config.json that can't be
-// decrypted with the new envelope key). Anything else that throws during
-// setup ends up here: we show a native dialog and offer to wipe the
-// per-user data folder. The user restarts the app fresh.
 async function handleFatalInitError(err: unknown): Promise<void> {
   const message =
     err instanceof Error ? err.message : typeof err === 'string' ? err : 'Unknown error';
@@ -210,11 +170,6 @@ async function handleFatalInitError(err: unknown): Promise<void> {
   if (choice.response === 0) {
     try {
       const userData = app.getPath('userData');
-      // app.getPath('userData') already points at the per-app folder
-      // (e.g. ~/Library/Application Support/aipointer). Wiping it removes
-      // config.json, the secure-keys map, the icon cache, etc. Anything
-      // the user stored under the workspace folder is in a different
-      // location and is left alone.
       await fsp.rm(userData, { recursive: true, force: true });
       console.log(`[main] wiped userData at ${userData}`);
     } catch (wipeErr) {
@@ -250,5 +205,5 @@ app.on('before-quit', () => {
   stopGlobalHook();
   destroyTray();
   destroyAboutWindow();
-  destroyAllOverlays();
+  destroyPromptWindow();
 });

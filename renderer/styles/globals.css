@@ -27,21 +27,19 @@ body,
   padding: 0;
   height: 100%;
   width: 100%;
-  background: transparent;
   overflow: hidden;
   font-family: system-ui, -apple-system, 'Segoe UI', Inter, sans-serif;
   color: rgba(255, 255, 255, 0.92);
   -webkit-user-select: none;
   user-select: none;
+  background-color: #171717;
 }
 
-/* When the system is in dark mode the prompt box flips to white glass,
-   so the inherited body colour must flip to dark too. Anything that
-   doesn't set its own colour now inherits a readable foreground in both
-   modes instead of staying white-on-white. */
+/* In dark mode the prompt box flips to white glass — body bg and text must match */
 html.dark,
 html.dark body,
 html.dark #root {
+  background-color: #ffffff;
   color: rgba(23, 23, 23, 0.92);
 }
 
@@ -50,3 +48,7 @@ textarea {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* Native OS window drag regions */
+.drag-region { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }

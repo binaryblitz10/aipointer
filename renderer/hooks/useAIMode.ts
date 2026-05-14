@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ipc } from '../lib/ipc';
 
-export function useAIMode(): { active: boolean } {
-  const [active, setActive] = useState(false);
+export function useAIMode(initialActive = false): { active: boolean } {
+  const [active, setActive] = useState(initialActive);
 
   useEffect(() => {
     const offStart = ipc.onAIModeStart(() => setActive(true));
