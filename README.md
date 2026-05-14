@@ -4,9 +4,13 @@
 
 # AIPointer ⦿
 
+<img width="1342" height="1080" alt="133540" src="https://github.com/user-attachments/assets/f176842a-baf8-4c01-b941-b75f454d3ab4" />
+
+
+
 **The AI cursor companion. Hold a key, ask a question, get an answer about whatever your cursor is pointing at.**
 
-[aipointer.app](https://aipointer.app) · MIT licensed · No telemetry · macOS · Windows · Linux
+macOS · Windows · Linux
 
 <br>
 
